@@ -14,7 +14,7 @@
 # 使い方:
 #   jobs:
 #     visual:
-#       uses: nrhrhysd616/ci-workflows/.github/workflows/visual.yml@v1
+#       uses: nrhrhysd616/ci-workflows/.github/workflows/visual.yml@v0
 #       secrets:
 #         ARGOS_TOKEN: ${{ secrets.ARGOS_TOKEN }}   # tokenless で運用するなら省略できる
 name: visual

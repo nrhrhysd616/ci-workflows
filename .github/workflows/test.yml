@@ -6,7 +6,7 @@
 # 使い方:
 #   jobs:
 #     test:
-#       uses: nrhrhysd616/ci-workflows/.github/workflows/test.yml@v1
+#       uses: nrhrhysd616/ci-workflows/.github/workflows/test.yml@v0
 #       with:
 #         apt-packages: libvips-dev   # 任意
 name: test
