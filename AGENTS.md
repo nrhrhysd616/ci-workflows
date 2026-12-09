@@ -3,7 +3,7 @@
 ## リポジトリ概要
 
 個人アカウント（nrhrhysd616）と管理している Org のリポジトリから共通で呼び出す、GitHub Actions の reusable workflow を置くリポジトリ。
-呼び出し側は `uses: nrhrhysd616/ci-workflows/.github/workflows/<file>@v1` で参照する。
+呼び出し側は `uses: nrhrhysd616/ci-workflows/.github/workflows/<file>@v0` で参照する。
 
 - **public にしている。** 個人アカウントの private リポジトリにある reusable workflow は、同じユーザーの private リポジトリからしか呼べない。Org のリポジトリから呼ぶには public にする必要がある
 - シークレットは呼び出し側から `secrets:` で渡す。このリポジトリに値を置くことはない
@@ -29,14 +29,20 @@ reusable workflow は `.github/workflows/` の直下にしか置けない（サ�
 
 ### 互換性
 
-- 呼び出し側は `@v1` で追従しているため、**main へのマージは全リポジトリへの配布と同じ**だと考える
-- 次の変更は破壊的変更として扱い、メジャーを上げる（`v2.0.0`）
+現在は **v0（0.x）で運用している**。呼び出し側は移動タグ `@v0` で参照する。
+
+- 呼び出し側は `@v0` で追従しているため、**main へのマージは全リポジトリへの配布と同じ**だと考える
+- 次の変更は破壊的変更として扱う
   - inputs・secrets の削除や改名
   - 既定値の変更
   - `required: false` から `true` への変更
   - 必要な `permissions` を増やすこと（呼ばれる側は呼び出し側の権限を増やせないため、呼び出し側の修正が要る）
-- 次の変更は後方互換なので、マイナー（`v1.X.0`）で出す
-  - 既定値つきの inputs や、任意の secrets を足す
+- バージョンの上げ方は semver の 0.x の慣習に従う
+  - 破壊的変更はマイナーを上げる（`v0.X.0`）。`v0` も付け替わり、`@v0` の呼び出し側にそのまま届く。
+    そのため、呼び出し側の直し方を PR の説明に書いておき、リリース後に自動生成されたリリースノートへ追記する
+  - 後方互換の変更（既定値つきの inputs や任意の secrets の追加、修正）はパッチを上げる（`v0.x.Y`）
+- inputs が固まったら `v1.0.0` を出す。以降は破壊的変更でメジャーを上げ（`v2.0.0`）、後方互換の変更でマイナーを上げる。
+  `@v1` の呼び出し側には破壊的変更が届かなくなる
 - inputs・secrets を変えたら README の表と呼び出し例も更新する
 
 ### セキュリティ
@@ -67,8 +73,9 @@ reusable workflow は `.github/workflows/` の直下にしか置けない（サ�
 
   ```sh
   git switch main && git pull
-  git tag v1.2.0
-  git push origin v1.2.0
+  git tag -a v0.2.0 -m "v0.2.0"
+  git push origin v0.2.0
   ```
 
+- タグは `-a -m` 付きの注釈付きタグで打つ。git の `tag.gpgsign = true` の環境では、メッセージ無しの `git tag v0.2.0` が `fatal: no tag message?` で失敗する
 - `repo-release` は、main に含まれないコミットのタグと semver 以外のタグを拒否する
