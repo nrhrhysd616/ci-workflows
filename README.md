@@ -45,10 +45,53 @@ jobs:
 
 ### visual.yml
 
-呼び出し側では、次の2つを用意してください。
+#### 呼び出し側で用意するもの
 
-- Node のバージョンは `mise.toml` で指定する
-- `playwright.config` に `@argos-ci/playwright` の reporter を設定する
+visual.yml は、呼び出し側の Playwright テストを実行するだけです。**Argos へのアップロードは、呼び出し側に入れた `@argos-ci/playwright` の reporter が行います。**
+そのため、呼び出し側には次の4つが必要です。
+
+1. Node のバージョンを `mise.toml` で指定する
+2. `@playwright/test` と `@argos-ci/playwright` を devDependencies に入れる
+
+   ```sh
+   npm i -D @playwright/test @argos-ci/playwright
+   ```
+
+3. `playwright.config` で reporter を設定し、`visual` という名前の project を作る。
+   既定の `test-command` が `--project=visual` で絞るためです。別の名前にするなら `test-command` を上書きしてください
+
+   ```ts
+   import { defineConfig } from "@playwright/test";
+   import { createArgosReporterOptions } from "@argos-ci/playwright/reporter";
+
+   export default defineConfig({
+     reporter: [
+       process.env.CI ? ["dot"] : ["list"],
+       // アップロードは CI のときだけ行う。ローカルでは撮影までで止まる
+       ["@argos-ci/playwright/reporter", createArgosReporterOptions({ uploadToArgos: !!process.env.CI })],
+     ],
+     projects: [{ name: "visual", testDir: "./tests/visual" }],
+   });
+   ```
+
+4. スクリーンショットは `page.screenshot()` ではなく `argosScreenshot()` で撮る。
+   フォントや画像の読み込みを待ち、キャレットやアニメーションを止めてから撮るので、変更していない箇所に差分が出にくくなります
+
+   ```ts
+   import { test } from "@playwright/test";
+   import { argosScreenshot } from "@argos-ci/playwright";
+
+   test("トップページ", async ({ page }) => {
+     await page.goto("/");
+     await argosScreenshot(page, "top");
+   });
+   ```
+
+reporter を使うと、失敗したテストのスクリーンショットと trace も Argos に上がります。
+また、失敗した回のスクリーンショットはベースラインに採用されません。
+`@argos-ci/playwright` を入れずに Argos CLI でアップロードする方式には対応していません。
+
+#### 呼び出し例
 
 ```yaml
 jobs:
@@ -57,6 +100,8 @@ jobs:
     secrets:
       ARGOS_TOKEN: ${{ secrets.ARGOS_TOKEN }}
 ```
+
+#### inputs と secrets
 
 | inputs | 既定値 | 説明 |
 | --- | --- | --- |
@@ -69,13 +114,15 @@ jobs:
 | --- | --- | --- |
 | `ARGOS_TOKEN` | いいえ | Argos のプロジェクトトークン。省略すると tokenless 認証になる |
 
+#### Argos の認証
+
 tokenless 認証を使う手順は次のとおりです。fork からの PR でもアップロードできます。
 
 1. Argos の GitHub App をリポジトリに入れる
 2. Argos のプロジェクト設定（Authentication）で tokenless を有効にする
 3. `secrets:` を省略して呼び出す
 
-pnpm で使う例です。
+#### pnpm で使う例
 
 ```yaml
     with:

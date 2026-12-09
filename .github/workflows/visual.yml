@@ -2,7 +2,10 @@
 #
 # 呼び出し側の前提:
 # - Node のバージョンは呼び出し側の mise.toml で決める（無ければランナーに入っている Node がそのまま使われる）
-# - playwright.config に @argos-ci/playwright の reporter を設定してある
+# - @argos-ci/playwright を入れ、playwright.config に reporter を設定してある
+#   （このワークフローは Argos へのアップロードをしない。reporter がテスト終了時に行う）
+# - playwright.config に visual という project がある（既定の test-command が --project=visual で絞るため）
+# 手順と設定例は README の visual.yml の節を参照。
 #
 # Argos の認証は次の順で選ばれる（Argos Docs: GitHub Actions）。
 #   1. ARGOS_TOKEN が渡されていればそれを使う
