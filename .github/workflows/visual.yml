@@ -1,0 +1,21 @@
+# ci-workflows/.github/workflows/visual.yml
+name: visual
+on:
+  workflow_call:
+    inputs:
+      build-command: { type: string, default: "npm run build" }
+    secrets:
+      ARGOS_TOKEN: { required: true }
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: lts/*, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: ${{ inputs.build-command }}
+      - run: npx playwright test --project=visual
+        env:
+          ARGOS_TOKEN: ${{ secrets.ARGOS_TOKEN }}

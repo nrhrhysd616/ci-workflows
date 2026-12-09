@@ -1,0 +1,15 @@
+# ci-workflows/.github/workflows/test.yml
+name: test
+on:
+  workflow_call:
+    inputs:
+      apt-packages: { type: string, default: "" }
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - if: inputs.apt-packages != ''
+        run: sudo apt-get update && sudo apt-get install -y ${{ inputs.apt-packages }}
+      - uses: jdx/mise-action@v2
+      - run: mise run test
