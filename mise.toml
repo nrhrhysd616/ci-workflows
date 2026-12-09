@@ -1,0 +1,13 @@
+# このリポジトリの開発ツール。ローカルとCI(repo-lint.yml)で同じバージョン・同じコマンドを使う
+[tools]
+# バックエンドを明示する。mise のレジストリは actionlint の既定をフォーク(jactionlint)へ寄せる告知を出しており、
+# 短縮名のままだとレジストリ側の変更で別物に差し替わりうるため
+"aqua:rhysd/actionlint" = "1.7.12"
+"aqua:zizmorcore/zizmor" = "1.33.1"
+
+[tasks.lint]
+description = "ワークフローの構文(actionlint)とセキュリティ(zizmor)を検査する"
+run = [
+  "actionlint",
+  "zizmor .github/",
+]

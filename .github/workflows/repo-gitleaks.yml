@@ -1,0 +1,32 @@
+# このリポジトリ用 CI: プルリクエストのたびにシークレットの混入を検査する
+#
+# このリポジトリは public なので、公開前の最後の砦として CI でも検査する。
+# ローカルの pre-commit フックは --no-verify で飛ばせるため、それだけには頼らない。
+# GITLEAKS_LICENSE は組織アカウントのリポジトリでのみ必要になるため設定しない。
+# @see https://github.com/gitleaks/gitleaks-action
+name: repo-gitleaks
+
+# push トリガーは付けない。PR ブランチへの push では pull_request と二重に発火するうえ、
+# main への push に絞ると検出がマージ後になって遅い
+on:
+  pull_request:
+  workflow_dispatch:
+
+# gitleaks-action は検出内容をプルリクエストへコメントする
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  scan:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # ベースから HEAD までのコミット範囲を検査するため、浅い clone では範囲を辿れない
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
