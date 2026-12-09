@@ -42,10 +42,18 @@ jobs:
         env:
           APT_PACKAGES: ${{ inputs.apt-packages }}
         run: |
+          # 未クォートで展開すると glob（* などがファイル名に化ける）が効き、
+          # `-o ...` のような apt のオプションも紛れ込める。配列に分割し、パッケージ名の形だけを通す
+          read -r -a packages <<< "$APT_PACKAGES"
+          for pkg in "${packages[@]}"; do
+            # 名前の後ろにバージョン指定（pkg=1.2.3）やアーキテクチャ指定（pkg:amd64）を許す
+            if ! [[ "$pkg" =~ ^[a-z0-9][a-z0-9+.-]*(:[a-z0-9-]+)?(=[A-Za-z0-9.+~:-]+)?$ ]]; then
+              echo "::error::apt-packages に不正なパッケージ名があります: $pkg"
+              exit 1
+            fi
+          done
           sudo apt-get update
-          # 空白区切りの複数パッケージを別々の引数にするため、意図的にクォートしない
-          # shellcheck disable=SC2086
-          sudo apt-get install -y --no-install-recommends $APT_PACKAGES
+          sudo apt-get install -y --no-install-recommends "${packages[@]}"
 
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
 
