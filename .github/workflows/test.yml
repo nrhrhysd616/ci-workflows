@@ -45,6 +45,11 @@ jobs:
           # 未クォートで展開すると glob（* などがファイル名に化ける）が効き、
           # `-o ...` のような apt のオプションも紛れ込める。配列に分割し、パッケージ名の形だけを通す
           read -r -a packages <<< "$APT_PACKAGES"
+          # 空白だけの入力は if の != '' を通り抜けるので、空と同じ扱いにして何もしない
+          if [ "${#packages[@]}" -eq 0 ]; then
+            echo "apt-packages が空白のみのため apt を実行しません"
+            exit 0
+          fi
           for pkg in "${packages[@]}"; do
             # 名前の後ろにバージョン指定（pkg=1.2.3）やアーキテクチャ指定（pkg:amd64）を許す
             if ! [[ "$pkg" =~ ^[a-z0-9][a-z0-9+.-]*(:[a-z0-9-]+)?(=[A-Za-z0-9.+~:-]+)?$ ]]; then
