@@ -1,0 +1,26 @@
+# このリポジトリ用 CI: ワークフローの構文とセキュリティを検査する
+#
+# 共通ワークフローは全リポジトリの CI から呼ばれるため、壊れたまま v1 をリリースすると一斉に失敗する。
+# マージ前に actionlint（構文・式の型）と zizmor（インジェクション・権限・ピン留めなどのセキュリティ）で止める。
+# 検査内容は mise.toml の lint タスクに置き、ローカルと同じコマンドを走らせる。
+name: repo-lint
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+
+      - run: mise run lint

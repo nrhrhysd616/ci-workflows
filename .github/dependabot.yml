@@ -1,0 +1,17 @@
+# ワークフロー内の Action の SHA ピンを更新する。Dependabot は `# vX.Y.Z` コメントも一緒に書き換える。
+# mise.toml の actionlint・zizmor は Dependabot の対象外なので、手で上げる
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # 公開直後のリリースを避ける（乗っ取られたリリースが出回るのは公開直後が多いため）
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+      include: scope

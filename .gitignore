@@ -1,0 +1,21 @@
+# 機密情報
+.env
+.env.*
+*.key
+*.pem
+
+# macOS
+.DS_Store
+
+# エディタ
+.vscode/
+.idea/
+*.swp
+*~
+
+# 一時ファイル
+*.tmp
+*.log
+
+# Claude Code（planファイルはセッションごとの作業メモなので追跡しない）
+.claude/plans/

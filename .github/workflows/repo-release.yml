@@ -1,0 +1,59 @@
+# このリポジトリ用 CI: semver タグの push を受けてリリースし、メジャーの移動タグを付け替える
+#
+# 呼び出し側は `@v1` で参照する。v1.2.0 を push すると次の2つを行う。
+#   1. GitHub Release v1.2.0 を作る（リリースノートは自動生成）
+#   2. v1 を v1.2.0 と同じコミットへ付け替える（無ければ作る）
+# 破壊的変更は v2.0.0 として出す。v2 が新設され、v1 の利用者には影響しない。
+# v1 を手で動かすと、どのリリースを指しているか分からなくなるので、付け替えはこのワークフローだけが行う。
+name: repo-release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+# 連続して push されたタグで移動タグの付け替えが前後しないよう、1本ずつ処理する
+concurrency:
+  group: repo-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      SHA: ${{ github.sha }}
+    steps:
+      # git push は使わず API で ref を操作するため、checkout は不要
+      - name: Validate tag
+        run: |
+          # プレリリース（v1.2.0-rc.1 など）は移動タグを動かさないため、ここでは受け付けない
+          if ! [[ "$TAG" =~ ^v([0-9]+)\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::タグ $TAG は vMAJOR.MINOR.PATCH の形式ではありません"
+            exit 1
+          fi
+          # main に入っていないコミットをリリースしない（PR のレビューを経ていないものを v1 にしないため）
+          status=$(gh api "repos/$REPO/compare/main...$SHA" --jq .status)
+          if [ "$status" != "identical" ] && [ "$status" != "behind" ]; then
+            echo "::error::タグ $TAG のコミット $SHA は main に含まれていません (compare: $status)"
+            exit 1
+          fi
+          echo "MAJOR=v${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+
+      - name: Create GitHub Release
+        run: gh release create "$TAG" --repo "$REPO" --verify-tag --generate-notes --title "$TAG"
+
+      - name: Move major tag
+        run: |
+          if gh api "repos/$REPO/git/ref/tags/$MAJOR" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$REPO/git/refs/tags/$MAJOR" -f sha="$SHA" -F force=true > /dev/null
+          else
+            gh api -X POST "repos/$REPO/git/refs" -f ref="refs/tags/$MAJOR" -f sha="$SHA" > /dev/null
+          fi
+          echo "$MAJOR -> $TAG ($SHA)"

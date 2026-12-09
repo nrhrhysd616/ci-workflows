@@ -1,15 +1,68 @@
-# ci-workflows/.github/workflows/test.yml
+# 呼び出し側リポジトリのテストを `mise run <task>` で実行する
+#
+# ランタイムやテストコマンドは呼び出し側の mise.toml に寄せ、ここでは「mise を入れてタスクを叩く」ことだけを共通化する。
+# 言語ごとにワークフローを分けずに済むため。
+#
+# 使い方:
+#   jobs:
+#     test:
+#       uses: nrhrhysd616/ci-workflows/.github/workflows/test.yml@v1
+#       with:
+#         apt-packages: libvips-dev   # 任意
 name: test
+
 on:
   workflow_call:
     inputs:
-      apt-packages: { type: string, default: "" }
+      task:
+        description: 実行する mise タスク名
+        type: string
+        default: test
+      apt-packages:
+        description: テスト前に apt で入れるパッケージ（空白区切り）。空なら apt を実行しない
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
 jobs:
-  unit:
+  test:
+    name: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - if: inputs.apt-packages != ''
-        run: sudo apt-get update && sudo apt-get install -y ${{ inputs.apt-packages }}
-      - uses: jdx/mise-action@v2
-      - run: mise run test
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # inputs を run へ直接埋め込むと、値がシェルスクリプトとして解釈される（スクリプトインジェクション）。
+      # env を経由させ、シェル変数として展開させる
+      - name: Install apt packages
+        if: inputs.apt-packages != ''
+        env:
+          APT_PACKAGES: ${{ inputs.apt-packages }}
+        run: |
+          # 未クォートで展開すると glob（* などがファイル名に化ける）が効き、
+          # `-o ...` のような apt のオプションも紛れ込める。配列に分割し、パッケージ名の形だけを通す
+          read -r -a packages <<< "$APT_PACKAGES"
+          # 空白だけの入力は if の != '' を通り抜けるので、空と同じ扱いにして何もしない
+          if [ "${#packages[@]}" -eq 0 ]; then
+            echo "apt-packages が空白のみのため apt を実行しません"
+            exit 0
+          fi
+          for pkg in "${packages[@]}"; do
+            # 名前の後ろにバージョン指定（pkg=1.2.3）やアーキテクチャ指定（pkg:amd64）を許す
+            if ! [[ "$pkg" =~ ^[a-z0-9][a-z0-9+.-]*(:[a-z0-9-]+)?(=[A-Za-z0-9.+~:-]+)?$ ]]; then
+              echo "::error::apt-packages に不正なパッケージ名があります: $pkg"
+              exit 1
+            fi
+          done
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends "${packages[@]}"
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+
+      - name: Run mise task
+        env:
+          MISE_TASK: ${{ inputs.task }}
+        run: mise run "$MISE_TASK"

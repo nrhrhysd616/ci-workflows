@@ -1,21 +1,99 @@
-# ci-workflows/.github/workflows/visual.yml
+# Playwright でスクリーンショットを撮り、Argos へアップロードして差分を確認する
+#
+# 呼び出し側の前提:
+# - Node のバージョンは呼び出し側の mise.toml で決める（無ければランナーに入っている Node がそのまま使われる）
+# - playwright.config に @argos-ci/playwright の reporter を設定してある
+#
+# Argos の認証は次の順で選ばれる（Argos Docs: GitHub Actions）。
+#   1. ARGOS_TOKEN が渡されていればそれを使う
+#   2. 無ければ tokenless 認証（Argos の GitHub App をリポジトリに入れ、プロジェクト設定で有効化しておく）
+# fork からの PR ではシークレットが渡らないため、アップロードできるのは tokenless だけになる。
+# OIDC（id-token: write）は使わない。呼ばれる側は呼び出し側が渡した権限を増やせず、
+# 全呼び出し側に id-token: write を要求することになるため。
+#
+# 使い方:
+#   jobs:
+#     visual:
+#       uses: nrhrhysd616/ci-workflows/.github/workflows/visual.yml@v1
+#       secrets:
+#         ARGOS_TOKEN: ${{ secrets.ARGOS_TOKEN }}   # tokenless で運用するなら省略できる
 name: visual
+
 on:
   workflow_call:
     inputs:
-      build-command: { type: string, default: "npm run build" }
+      install-command:
+        description: 依存パッケージを入れるコマンド
+        type: string
+        default: npm ci
+      playwright-install-command:
+        description: Playwright のブラウザと OS 依存ライブラリを入れるコマンド
+        type: string
+        default: npx playwright install --with-deps chromium
+      build-command:
+        description: スクリーンショット前のビルドコマンド。空ならビルドしない
+        type: string
+        default: npm run build
+      test-command:
+        description: スクリーンショットを撮るテストコマンド
+        type: string
+        default: npx playwright test --project=visual
     secrets:
-      ARGOS_TOKEN: { required: true }
+      ARGOS_TOKEN:
+        description: Argos のプロジェクトトークン。省略すると tokenless 認証になる
+        required: false
+
+permissions:
+  contents: read
+
 jobs:
   screenshots:
+    name: screenshots
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with: { node-version: lts/*, cache: npm }
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: ${{ inputs.build-command }}
-      - run: npx playwright test --project=visual
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+
+      # inputs のコマンドは run へ直接埋め込まず env 経由で bash に渡す（スクリプトインジェクション対策）
+      - name: Install dependencies
         env:
+          COMMAND: ${{ inputs.install-command }}
+        run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Install Playwright browsers
+        env:
+          COMMAND: ${{ inputs.playwright-install-command }}
+        run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Build
+        if: inputs.build-command != ''
+        env:
+          COMMAND: ${{ inputs.build-command }}
+        run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Take screenshots and upload to Argos
+        env:
+          COMMAND: ${{ inputs.test-command }}
           ARGOS_TOKEN: ${{ secrets.ARGOS_TOKEN }}
+          # 無くてもアップロードはできるが、Argos のビルドが PR ではなくブランチにしか紐付かなくなる
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          # シークレットが未設定だと空文字が入る。空のまま渡さず未定義にして tokenless 認証へ落とす
+          if [ -z "$ARGOS_TOKEN" ]; then
+            unset ARGOS_TOKEN
+          fi
+          bash -euo pipefail -c "$COMMAND"
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
