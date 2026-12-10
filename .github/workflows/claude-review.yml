@@ -24,12 +24,19 @@
 #         issues: read
 #         id-token: write
 #       uses: nrhrhysd616/ci-workflows/.github/workflows/claude-review.yml@v0
+#       with:
+#         language: japanese   # 任意。既定も japanese。空にすると指定しない（plugin の既定＝英語）
 #       secrets:
 #         CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 name: claude-review
 
 on:
   workflow_call:
+    inputs:
+      language:
+        description: PR に投稿するコメントの言語（例 japanese）。空なら指定せず、plugin の既定（英語）のままにする
+        type: string
+        default: japanese
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         description: Claude のサブスクリプションの OAuth トークン（`claude setup-token` で発行）
@@ -78,8 +85,18 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           plugin_marketplaces: "https://github.com/anthropics/claude-plugins-official.git"
           plugins: "code-review@claude-plugins-official"
-          # --comment が無いと、PR へは何も投稿されず、結果は実行ログに出るだけになる
-          prompt: "/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
+          # code-review plugin には言語の設定が無いので、Claude Code の language 設定と prompt の両方で伝える。
+          # language 設定は「応答の言語」として文書化されているが、ツールに渡すコメント本文まで効くとは書かれていない。
+          # 投稿するのは親のエージェント（子のエージェントは指摘の一覧を返すだけ）なので、prompt で親へ直接も指示する。
+          # toJSON で値をエスケープし、引用符などが入っても JSON が壊れないようにする
+          settings: ${{ inputs.language != '' && format('{{"language":{0}}}', toJSON(inputs.language)) || '' }}
+          # --comment が無いと、PR へは何も投稿されず、結果は実行ログに出るだけになる。
+          # 言語の指示には、plugin が英語で固定している「指摘なし」のまとめコメントも含める
+          prompt: >-
+            /code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}${{
+            inputs.language != ''
+            && format(' Write every comment you post on the pull request in {0}, including the summary comment and its heading.', inputs.language)
+            || '' }}
           # インラインコメント用の MCP サーバーは、ここの --allowedTools に名前があるときだけ起動する。
           # plugin 側の allowed-tools に同じツールが書かれていても、この行は外せない
           claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment"'
