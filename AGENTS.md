@@ -18,6 +18,7 @@ reusable workflow は `.github/workflows/` の直下にしか置けない（サ�
 | --- | --- | --- |
 | `.github/workflows/test.yml` | 共通ワークフロー | 呼び出し側の `mise run <task>` でテストを実行する |
 | `.github/workflows/visual.yml` | 共通ワークフロー | Playwright でスクリーンショットを撮り、Argos へアップロードする |
+| `.github/workflows/claude-review.yml` | 共通ワークフロー | Claude Code で PR をレビューし、インラインコメントを付ける |
 | `.github/workflows/repo-lint.yml` | このリポジトリ用 CI | PR ごとに `mise run lint`（actionlint・zizmor）を走らせる |
 | `.github/workflows/repo-gitleaks.yml` | このリポジトリ用 CI | PR ごとにシークレットの混入を検査する |
 | `.github/workflows/repo-release.yml` | このリポジトリ用 CI | `vX.Y.Z` タグの push で Release を作り、`vX` を付け替える |

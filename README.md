@@ -15,6 +15,7 @@ inputs が固まったら `v1.0.0` を出し、それ以降は破壊的変更を
 | --- | --- |
 | [`test.yml`](.github/workflows/test.yml) | `mise run test` でテストを実行する |
 | [`visual.yml`](.github/workflows/visual.yml) | Playwright でスクリーンショットを撮り、Argos で差分を確認する |
+| [`claude-review.yml`](.github/workflows/claude-review.yml) | Claude Code で PR をレビューし、インラインコメントを付ける |
 
 `repo-` で始まるワークフローは、このリポジトリ自身の CI です。外部からは呼べません。
 
@@ -133,6 +134,80 @@ tokenless 認証を使う手順は次のとおりです。fork からの PR で�
 ```
 
 必要な権限: `contents: read`
+
+### claude-review.yml
+
+Claude Code（[`anthropics/claude-code-action`](https://github.com/anthropics/claude-code-action) と code-review plugin）が PR をレビューします。
+指摘は該当行へのインラインコメントとして付きます。指摘が無いときは、まとめのコメントが1件付きます。
+認証には API キーではなく Claude のサブスクリプションの OAuth トークンを使うため、利用量はサブスクの枠から引かれます。
+
+#### 呼び出し側で用意するもの
+
+1. ローカルで `claude setup-token` を実行し、OAuth トークンを発行する
+2. 呼び出し側リポジトリの Actions secrets に `CLAUDE_CODE_OAUTH_TOKEN` という名前で登録する
+
+   ```sh
+   gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo <owner>/<repo>
+   ```
+
+3. [Claude GitHub App](https://github.com/apps/claude) を呼び出し側リポジトリ（または Org）にインストールする
+4. 下の呼び出し例をワークフローとして追加し、**先に main へマージする**。
+   ワークフローを追加・変更する PR では、Action がワークフローの検証に通らず、レビューをスキップします
+   （ログに `Skipping action due to workflow validation` と出ます）。マージ後の PR から動きます
+
+#### 呼び出し例
+
+トリガーと `permissions` は呼び出し側に書きます。
+`id-token: write` は、Action が Claude GitHub App のトークンを得るために使います。
+呼ばれる側は呼び出し側の権限を増やせないため、呼び出すジョブに付けてください。
+
+```yaml
+name: claude-review
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+jobs:
+  review:
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      id-token: write
+    uses: nrhrhysd616/ci-workflows/.github/workflows/claude-review.yml@v0
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+```
+
+`secrets: inherit` には対応していません。上のように名前を指定して渡してください。
+
+#### inputs と secrets
+
+inputs はありません。
+
+| secrets | 必須 | 説明 |
+| --- | --- | --- |
+| `CLAUDE_CODE_OAUTH_TOKEN` | はい | Claude のサブスクリプションの OAuth トークン（`claude setup-token` で発行） |
+
+#### レビューしない PR
+
+サブスクの枠を使わないよう、次の場合は Claude を起動せずにジョブごとスキップします。
+
+- draft の PR（`ready_for_review` で改めて走ります）
+- fork からの PR（シークレットが渡らないため）
+- bot が起こした実行（Dependabot など。シークレットが渡らず、Action も既定で bot を拒否するため）
+
+同じ PR に push が続いたときは、実行中の古いレビューをキャンセルします。上限は20分です。
+また、code-review plugin 自体も、自動生成の PR や、Claude のコメントが既に付いている PR はレビューしません。
+push のたびに再レビューされるわけではありません。
+
+#### 注意
+
+- OAuth トークンは、`claude setup-token` を実行した人のサブスクに紐付きます。
+  複数のリポジトリに同じトークンを登録すると、そのすべてがその人の利用枠を使います
+- 指摘は Claude GitHub App の名前で投稿されます
+
+必要な権限: `contents: read`、`pull-requests: read`、`issues: read`、`id-token: write`
 
 ## 開発
 
