@@ -79,6 +79,49 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      # code-review plugin への指示を組み立てる。plugin は最初のステップで次の場合に何も投稿せず止まるので、prompt で補う
+      # - 軽微な変更と判断したとき: 止まったことが PR から分からないので、省略した旨のまとめコメントを付けさせる
+      # - Claude のコメントが既に PR にあるとき: 指摘を直して push しても再レビューされない。
+      #   synchronize（PR のブランチへの push）で起動したときだけ、この条件を無視させる。
+      #   push の有無をモデルにコミット日時から判断させると、rebase などで取り違えるため、イベントで分ける
+      # 再レビューでは、過去の指摘と返信を読ませ、同じ指摘や作者が見送った指摘を重ねて投稿させない。
+      # plugin のレビュー担当には PR のタイトルと本文しか渡らず、既存のコメントは判断材料に入らないため
+      - name: Build the prompt
+        id: prompt
+        env:
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_ACTION: ${{ github.event.action }}
+          LANGUAGE: ${{ inputs.language }}
+        run: |
+          # --comment が無いと、PR へは何も投稿されず、結果は実行ログに出るだけになる
+          prompt="/code-review:code-review --comment $REPO/pull/$PR_NUMBER"
+          prompt+=' If you stop at step 1 only because the pull request does not need code review (e.g. a trivial change that is obviously correct),'
+          prompt+=" still post a summary comment with \`gh pr comment\` that says the review was skipped and why."
+          prompt+=' Do not post anything when you stop at step 1 for any other reason.'
+          if [[ "$EVENT_ACTION" == synchronize ]]; then
+            prompt+=' This run was triggered by a new push to the pull request, so re-review it:'
+            prompt+=' in step 1, do not stop because Claude has already commented on this pull request.'
+            prompt+=' Before step 4, read the earlier comments on the pull request, including inline review comments and the replies to them,'
+            # gh api は --allowedTools でこのコマンドだけを許可しているので、引数を変えずに実行させる
+            prompt+=" by running \`gh pr view $PR_NUMBER --comments\` and exactly \`gh api --paginate repos/$REPO/pulls/$PR_NUMBER/comments\`."
+            prompt+=' In step 6, also filter out any issue that Claude already reported in an earlier comment,'
+            prompt+=' and any issue that the author explained or declined in a reply.'
+            prompt+=' If no issues remain, say in the summary comment that this is a re-review after a new push and that no new issues were found.'
+          fi
+          # code-review plugin には言語の設定が無いので、Claude Code の language 設定と prompt の両方で伝える（下の settings を参照）。
+          # 言語の指示には、plugin が英語で固定している「指摘なし」のまとめコメントも含める
+          if [[ -n "$LANGUAGE" ]]; then
+            prompt+=" Write every comment you post on the pull request in $LANGUAGE, including the summary comment and its heading."
+          fi
+          # 値に改行が入っても出力が壊れないよう、区切り文字を毎回ランダムにする
+          delimiter="PROMPT_$(openssl rand -hex 16)"
+          {
+            echo "text<<$delimiter"
+            echo "$prompt"
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
       - uses: anthropics/claude-code-action@79726e053e92242dd7646f03bbe761ca2a2a6aa6 # v1.0.293
         with:
           # API キー（anthropic_api_key）ではなく、サブスクの OAuth トークンで認証する
@@ -90,13 +133,10 @@ jobs:
           # 投稿するのは親のエージェント（子のエージェントは指摘の一覧を返すだけ）なので、prompt で親へ直接も指示する。
           # toJSON で値をエスケープし、引用符などが入っても JSON が壊れないようにする
           settings: ${{ inputs.language != '' && format('{{"language":{0}}}', toJSON(inputs.language)) || '' }}
-          # --comment が無いと、PR へは何も投稿されず、結果は実行ログに出るだけになる。
-          # 言語の指示には、plugin が英語で固定している「指摘なし」のまとめコメントも含める
-          prompt: >-
-            /code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}${{
-            inputs.language != ''
-            && format(' Write every comment you post on the pull request in {0}, including the summary comment and its heading.', inputs.language)
-            || '' }}
+          prompt: ${{ steps.prompt.outputs.text }}
           # インラインコメント用の MCP サーバーは、ここの --allowedTools に名前があるときだけ起動する。
-          # plugin 側の allowed-tools に同じツールが書かれていても、この行は外せない
-          claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment"'
+          # plugin 側の allowed-tools に同じツールが書かれていても、この行は外せない。
+          # gh api は、再レビューで過去のインラインコメントと返信を読むために許可する（gh pr view --comments には出ない）。
+          # 書き込みに使えないよう、この PR のコメント一覧を取る1つのコマンドだけに完全一致で絞る
+          claude_args: >-
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh api --paginate repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments)"
