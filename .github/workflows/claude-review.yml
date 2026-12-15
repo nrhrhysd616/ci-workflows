@@ -97,7 +97,7 @@ jobs:
           # --comment が無いと、PR へは何も投稿されず、結果は実行ログに出るだけになる
           prompt="/code-review:code-review --comment $REPO/pull/$PR_NUMBER"
           prompt+=' If you stop at step 1 only because the pull request does not need code review (e.g. a trivial change that is obviously correct),'
-          prompt+=' still post a summary comment with `gh pr comment` that says the review was skipped and why.'
+          prompt+=" still post a summary comment with \`gh pr comment\` that says the review was skipped and why."
           prompt+=' Do not post anything when you stop at step 1 for any other reason.'
           if [[ "$EVENT_ACTION" == synchronize ]]; then
             prompt+=' This run was triggered by a new push to the pull request, so re-review it:'
